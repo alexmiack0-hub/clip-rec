@@ -1,0 +1,50 @@
+name: Build ClipRec for Apple Silicon
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Build arm64 macOS app
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="ClipRec.app"
+          CONTENTS="$APP/Contents"
+          mkdir -p "$CONTENTS/MacOS"
+          SDK="$(xcrun --sdk macosx --show-sdk-path)"
+          swiftc -O -swift-version 5 \
+            -target arm64-apple-macosx13.0 \
+            -sdk "$SDK" -parse-as-library \
+            App.swift Extras.swift Library.swift \
+            -o "$CONTENTS/MacOS/ClipRec"
+          cat > "$CONTENTS/Info.plist" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleIdentifier</key><string>local.cliprec</string>
+            <key>CFBundleName</key><string>ClipRec</string>
+            <key>CFBundleDisplayName</key><string>ClipRec</string>
+            <key>CFBundleExecutable</key><string>ClipRec</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleVersion</key><string>1</string>
+            <key>CFBundleShortVersionString</key><string>1.0</string>
+            <key>LSMinimumSystemVersion</key><string>13.0</string>
+            <key>NSPrincipalClass</key><string>NSApplication</string>
+            <key>NSHighResolutionCapable</key><true/>
+          </dict>
+          </plist>
+          PLIST
+          codesign --force --deep --sign - "$APP"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" ClipRec-M1.zip
+      - name: Upload app artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ClipRec-M1
+          path: ClipRec-M1.zip
+          retention-days: 7
